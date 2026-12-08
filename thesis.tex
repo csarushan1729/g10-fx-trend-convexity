@@ -1,0 +1,317 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{microtype,booktabs,graphicx,amsmath,enumitem,xcolor}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{1.2em}{0.4em}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}
+\setlist{itemsep=0.15em,topsep=0.2em}
+\definecolor{boxgray}{HTML}{F4F4F4}
+
+\begin{document}
+
+{\Large\bfseries Paying for convexity: what is left of trend in G10 FX}\\[0.4em]
+{\normalsize Shreehitha \quad$\cdot$\quad Trading thesis for Orion Quant Fund \quad$\cdot$\quad December 2026}
+
+\vspace{0.6em}
+\noindent\colorbox{boxgray}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small
+\textbf{Summary.}
+I tested a time-series trend strategy on nine G10 currencies against the dollar. I fixed every parameter using 1976--2012 data and then ran it once on 2013--November 2026, which I had kept aside.
+In-sample it is excellent: a net Sharpe of 0.95 ($t = 5.9$) after costs and a one-day execution delay.
+On the hold-out it makes nothing: net Sharpe $-0.03$.
+I am reporting that plainly because the more useful result sits underneath it. Quarterly P\&L, plotted against the dollar's quarterly move, is a parabola, and its curvature is almost the same in both periods (11.0 in-sample, 10.3 on the hold-out, $t = 3.1$).
+What changed is the intercept. It went from $+1.1\%$ to $-1.8\%$ a quarter.
+So FX trend still behaves like a long straddle on the dollar. It used to pay you to hold that straddle, and since 2013 you pay for it.
+Two later checks point the same way. Sorting days into trending, choppy and volatile regimes shows that since 2013 the money came from volatile days, while ``trending'' days lost. Running the same frozen rules on Brent crude, a market they were never fitted to, gives the same convex shape.
+My conclusion: do not run G10 trend as a standalone alpha. Hold it as a sized hedge for books that are short dollar volatility, run it across asset classes rather than inside one, and judge it on what that convexity costs, financing included.
+}}
+
+\section{Hypothesis}
+
+The usual story for FX trend is that central-bank policy cycles are slow and persistent, and that hedgers and official players adjust gradually. Both make currency moves continue at one- to twelve-month horizons. I split that story into two claims that can each fail on their own:
+
+\begin{itemize}
+\item[\textbf{H1}] \textbf{Premium.} A volatility-scaled trend portfolio across G10 FX earns a positive Sharpe ratio after realistic costs, out of sample.
+\item[\textbf{H2}] \textbf{Shape.} The strategy's quarterly return is a convex function of the dollar's quarterly move, i.e.\ $\beta_2 > 0$ in
+\begin{equation}
+R^{\text{strat}}_q = \alpha + \beta_1 D_q + \beta_2 D_q^2 + \varepsilon_q ,
+\end{equation}
+where $D_q$ is the equal-weighted return of the nine currencies against USD.
+\item[\textbf{H3}] \textbf{Diversification across horizons.} Averaging the trend signal over several lookbacks does at least as well as the median single lookback.
+\end{itemize}
+
+H2 is mechanical in part. A trend follower is long whatever has moved, so large moves in either direction pay. That is exactly why it is worth checking whether it survives, and how much it costs. H1 and H2 are separate questions. Convexity can stay intact while the premium for holding it goes negative, and that turns out to be what happened.
+
+\section{Data}
+
+Daily noon New York buying rates from the Federal Reserve H.10 release (via FRED), 1971 to 23 November 2026, for AUD, CAD, CHF, EUR, GBP, JPY, NOK, NZD and SEK against USD. EUR enters in 1999. I dropped DKK because it is pegged to EUR. Returns are spot returns of holding one unit of foreign currency. VIX closes (CBOE) are used only for the regime analysis. For the cross-market test in Section~\ref{sec:brent} I use daily Brent spot prices from the US Energy Information Administration.
+
+Two things about this data matter. First, H.10 is a snapshot at noon, not a tradeable close, so I never let the strategy trade at the fix it has just seen (see the execution rule below). Second, I had no interest-rate data, so \textbf{returns exclude carry}. Section~\ref{sec:limits} discusses what this does to the result.
+
+\section{Method}
+
+\textbf{Signal.} For currency $i$ and lookback $h \in \{21, 63, 126, 252\}$ trading days, I scale the log move by its own volatility so that it reads like a $t$-statistic, squash it with $\tanh$, and average across the lookbacks:
+\begin{equation}
+s_{i,t} = \frac{1}{4}\sum_{h}\tanh\!\left(\frac{\ln P_{i,t} - \ln P_{i,t-h}}{\sigma_{i,t}\sqrt{h}}\right),
+\end{equation}
+where $\sigma_{i,t}$ is a 60-day EWMA of daily return volatility. The $\tanh$ keeps one violent move from dominating the book. A two-sigma trend and a five-sigma trend get similar weight.
+
+\textbf{Sizing.} The raw weight is $s_{i,t}/(\sigma_{i,t}\sqrt{252})$, so each currency takes a similar amount of risk. I then scale the whole vector to 10\% annualised ex-ante volatility using a 120-day EWMA covariance matrix, which treats AUD/NZD or NOK/SEK as partly the same bet. Each currency has a 140\% gross notional cap.
+
+\textbf{Execution and costs.} Targets are recomputed on Wednesdays. A target decided from the fix on day $t$ is traded at the fix on $t{+}1$ and earns from there, so there is a full day between seeing a price and acting on it. Costs are charged on every change in position at one-way rates of 0.5\,bp (EUR, JPY), 0.75\,bp (GBP, AUD, CAD), 1\,bp (CHF), 1.5\,bp (NZD) and 2.5\,bp (NOK, SEK). These are roughly interbank rates for a small book. Section~\ref{sec:robust} doubles and triples them.
+
+\textbf{Protocol.} All design choices, including the ideas I rejected (Section~\ref{sec:fail}), were made on 1976--2012 only. I wrote the spec down and then ran the hold-out once. After that I changed nothing that would feed back into the headline numbers. Counting dead ends, I tried roughly 60 configurations. Correcting for that with the deflated Sharpe ratio of Bailey and L\'opez de Prado, the in-sample result still has a probability of 0.99 of being genuine; the best Sharpe expected by luck from 60 trials is about 0.56. So the in-sample edge was not overfit. Whatever happened afterwards was something else.
+
+Sections~\ref{sec:regime}--\ref{sec:fin} were added after I had seen the hold-out. I report them for both periods, but they diagnose the result; they are not clean out-of-sample tests. The one exception is Section~\ref{sec:brent}, which applies the frozen FX rules, unchanged, to a market the spec never saw.
+
+\section{Results}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Base strategy} & \multicolumn{2}{c}{With drawdown governor} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ & 1976--2012 & 2013--2026 & 1976--2012 & 2013--2026 \\
+\midrule
+Annual return (net) & 10.7\% & $-0.3\%$ & 8.6\% & $-0.4\%$ \\
+Annual volatility & 11.3\% & 10.6\% & 8.9\% & 6.0\% \\
+Sharpe ratio (net) & 0.95 & $-0.03$ & 0.97 & $-0.06$ \\
+$t$-statistic & 5.87 & $-0.12$ & 6.00 & $-0.22$ \\
+Sharpe ratio (gross) & 0.99 & 0.03 & -- & -- \\
+Maximum drawdown & $-26.9\%$ & $-34.6\%$ & $-17.2\%$ & $-24.0\%$ \\
+Monthly skewness & 0.75 & 0.50 & 1.44 & 0.31 \\
+Positive months & 58\% & 47\% & 55\% & 45\% \\
+\bottomrule
+\end{tabular}
+\caption{Net of costs and the one-day execution delay. The hold-out runs to 23 Nov 2026 (14.4 years). The governor is described in Section~\ref{sec:risk}.}
+\label{tab:main}
+\end{table}
+
+\begin{figure}[h]
+\centering\includegraphics[width=0.92\linewidth]{fig/equity.pdf}
+\caption{Cumulative net return on a log scale, and the rolling three-year Sharpe ratio. The dashed line marks the start of the hold-out.}
+\label{fig:eq}
+\end{figure}
+
+H1 fails. The hold-out Sharpe is $-0.03$ and a block bootstrap (21-day blocks) gives a 90\% interval of $[-0.44,\ 0.37]$. Costs are not the reason: gross Sharpe is 0.03 and costs take about 0.6\% a year.
+
+Figure~\ref{fig:eq} shows something I should have taken more seriously before the hold-out. The decay was already under way inside the in-sample window. The Sharpe ratio was 1.72 in 1976--89, 0.58 in 1990--99 and 0.32 in 2000--12. A pooled 38-year number hides that the best decade was the earliest one. Looking back, the hold-out mostly continued a trend that was already there.
+
+H3 holds, though it hardly matters at these levels. On the hold-out the four single-lookback versions score $-0.27$, $-0.25$, $-0.09$ and $+0.06$ (21 to 252 days). The ensemble's $-0.03$ beats their median.
+
+\section{What survived: the strategy is a dollar straddle}
+\label{sec:straddle}
+
+\begin{figure}[h]
+\centering\includegraphics[width=0.92\linewidth]{fig/smile.pdf}
+\caption{Quarterly strategy return against the quarterly return of the G10 basket versus USD, with fitted quadratics for each period.}
+\label{fig:smile}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+ & $\alpha$ (per quarter) & $\beta_1$ & $\beta_2$ & quarters \\
+\midrule
+1976--2012 & $+1.13\%$ \ ($t=2.1$) & $-0.13$ \ ($t=-1.1$) & 11.0 \ ($t=5.7$) & 148 \\
+2013--2026 & $-1.78\%$ \ ($t=-2.3$) & $-0.31$ \ ($t=-2.0$) & 10.3 \ ($t=3.1$) & 56 \\
+\bottomrule
+\end{tabular}
+\caption{Equation (1) estimated by OLS on quarterly returns.}
+\label{tab:smile}
+\end{table}
+
+H2 holds, and it holds in a specific way. The curvature in Figure~\ref{fig:smile} barely changes between periods: 11.0 in-sample, 10.3 on the hold-out. What moved is the level of the curve. The intercept is the return in a quarter when the dollar goes nowhere, and it fell from $+1.1\%$ to $-1.8\%$, a swing of roughly 12 percentage points a year.
+
+Read that as an option position. A 5\% quarterly move in the basket, in either direction, is worth about $10.3 \times 0.05^2 \approx 2.6\%$ on the hold-out. In quiet quarters the book bleeds about 1.8\%, which plays the role of theta. Ignoring the small linear term, the hold-out breakeven is a basket move of about 4.2\% in a quarter. The basket's quarterly standard deviation was 3.8\%, and only 30\% of quarters cleared the breakeven. A long straddle that needs a move of about $1.1\sigma$ to break even loses money on average, which is what Table~\ref{tab:main} shows.
+
+This matches what the book did through the episodes people remember: $+12.7\%$ from July 2008 to March 2009, $+21.3\%$ through the 2022 dollar surge (January--October), and $+11.4\%$ in calendar 2020. The worst years were 2016 ($-15.0\%$) and 2024 ($-14.7\%$). In months when the S\&P 500 had its worst 10\% of returns, the strategy made $+0.9\%$ on average on the hold-out, against $-0.03\%$ in an average month ($n=17$, so this is suggestive only).
+
+\section{Why the premium disappeared}
+
+\begin{figure}[h]
+\centering\includegraphics[width=0.92\linewidth]{fig/vr.pdf}
+\caption{Variance ratios of monthly log returns, averaged across the nine currencies. Above 1 means moves tend to continue at that horizon; below 1 means they tend to reverse.}
+\label{fig:vr}
+\end{figure}
+
+If trend stopped paying because prices stopped trending, that should show up in the raw returns, with no strategy involved. It does. Variance ratios at 6 and 12 months were above 1 for most of 1976--2012. Since 2013 they are 0.82 and 0.82 (Figure~\ref{fig:vr}): at those horizons G10 currencies have mildly mean-reverted, and a trend follower buys into exactly that. I would not lean hard on any single bar, since the standard error of a 12-month ratio over 14 years is around 0.3 per currency. But the direction is consistent across horizons and matches the P\&L.
+
+I can't separate the causes with this data, but three are plausible. Rate differentials in G10 were compressed for much of 2013--2021, so there were fewer slow policy divergences to trend on. Forward guidance moved more of each policy cycle into the price on the day it was announced. And the amount of systematic money chasing the same signals has grown a great deal since the 1980s. The first of these makes a testable prediction: variance ratios should rise and fall with the spread of policy rates across countries. That is the first thing I would test once I have rate data.
+
+VIX regimes do not explain it either. Splitting days by VIX terciles (cut-offs of 16.1 and 22.0, set on 1990--2012), the in-sample Sharpe was 0.55, 0.55 and 0.24 from calm to stressed. On the hold-out it was 0.03, $-0.28$ and 0.20. There is no stable pattern to trade there.
+
+\section{Regimes: where the money actually came from}
+\label{sec:regime}
+
+Orion describes its models as labelling each market trending, choppy or volatile, so I labelled every currency-day the same way and attributed the strategy's P\&L to each label. The thresholds come from 1976--2012 only, and the labels are lagged exactly like the signal.
+\begin{itemize}
+\item \textbf{Volatile:} the currency's 60-day volatility is in the top 20\% of its own trailing three years.
+\item \textbf{Choppy} (if not volatile): the 63-day efficiency ratio $|\ln P_t-\ln P_{t-63}|\,/\sum|\Delta\ln P|$ is below 0.080, the bottom third of 1976--2012. Price travelled a long way and got nowhere.
+\item \textbf{Trending:} everything else.
+\end{itemize}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Share of currency-days} & \multicolumn{2}{c}{Gross P\&L contribution (\% a year)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Regime & 1976--2012 & 2013--2026 & 1976--2012 & 2013--2026 \\
+\midrule
+Trending & 55\% & 49\% & $+8.3$ & $-1.4$ \\
+Choppy & 25\% & 32\% & $+1.9$ & $+0.2$ \\
+Volatile & 20\% & 19\% & $+1.0$ & $+1.5$ \\
+\midrule
+Total & & & $+11.2$ & $+0.3$ \\
+\bottomrule
+\end{tabular}
+\caption{Contributions add up to the gross return of the book.}
+\label{tab:regime}
+\end{table}
+
+In-sample, trending days did almost all the work. Since 2013 they have lost 1.4\% a year, and the only regime that paid was volatile, on fewer than one day in five. This is the straddle from Section~\ref{sec:straddle} again, seen from another angle. The book no longer earns from steady drift; it earns from large moves.
+
+This also shows what not to do. The obvious fix is to stand aside when a market is choppy. That made things worse: the hold-out Sharpe fell to $-0.11$ (from $-0.03$), and the in-sample Sharpe to 0.85. Halving size in volatile regimes looked good in-sample (1.00) but cut the hold-out book exactly where it was still earning ($-0.11$). A regime filter that turns trend off when markets get noisy throws away the one part of the payoff that still works. If I were building the regime model, I would use it to size the convexity, not to switch it off.
+
+\section{Sizing, exits and risk limits}
+\label{sec:risk}
+
+The model and the risk layer are kept separate. The model proposes positions; the risk layer can shrink or flatten them, and nothing in the model can override it.
+\begin{itemize}
+\item \textbf{Sizing:} equal risk per currency, then the whole book scaled to 10\% ex-ante volatility using the full covariance matrix, so correlated pairs do not double up.
+\item \textbf{Concentration:} 140\% gross notional cap per currency. Live, I would add a cluster limit on the commodity block (AUD, NZD, CAD, NOK).
+\item \textbf{Pre-defined exit on every position:} when a position opens or flips, I track the best price since entry. If price gives back more than $2\sigma_{i,t}\sqrt{21}$ (about one month of normal movement) from that best price, the position is closed and stays flat until the trend signal changes sign. Across the book this fires about five times a year.
+\item \textbf{Daily loss halt:} a day's loss beyond 2.5\% (about four daily standard deviations at 10\% volatility) flattens everything for five trading days. Live, that is where a person reviews the model before it restarts.
+\item \textbf{Drawdown governor:} gross exposure scales linearly from 100\% at the high-water mark to 50\% at a 10\% drawdown, and stays at 50\% below that.
+\item \textbf{Drawdown halt:} a 20\% fall from peak flattens the book for a month, after which it restarts from the new base.
+\item \textbf{Gap risk:} volatility targeting does not protect against a regime that holds volatility artificially low and then breaks. On 15 January 2015 CHF jumped 13.9\% in one fix when the SNB abandoned its floor; the strategy lost 4.0\% over 14--16 January. Any currency under an explicit floor, peg or cap should have its position capped regardless of what its realised volatility says.
+\item \textbf{Kill rule:} as a standalone strategy, cut allocation in half if the rolling three-year Sharpe is below zero and the curvature $\beta_2$ is no longer significant. On the hold-out the rolling Sharpe was below zero about half the time while the curvature stayed significant. That is the case this thesis is about: keep the book as a hedge and stop counting on it for alpha.
+\end{itemize}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{1976--2012} & \multicolumn{2}{c}{2013--2026} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ & Sharpe & Max DD & Sharpe & Max DD \\
+\midrule
+Base model, no risk layer & 0.95 & $-26.9\%$ & $-0.03$ & $-34.6\%$ \\
++ $2\sigma$ trailing exit only & 0.87 & $-26.9\%$ & $-0.01$ & $-30.8\%$ \\
++ halts only & 0.95 & $-24.2\%$ & $-0.02$ & $-33.5\%$ \\
++ drawdown governor only & 0.97 & $-17.2\%$ & $-0.06$ & $-24.0\%$ \\
+Full risk layer & 0.88 & $-17.0\%$ & $-0.04$ & $-22.2\%$ \\
+\bottomrule
+\end{tabular}
+\caption{All rows net of costs. The full layer runs at 8.3\% volatility in-sample and 5.8\% on the hold-out, because the governor keeps the book at half size for most of 2016--2026.}
+\label{tab:risk}
+\end{table}
+
+The risk layer does its job. It cuts the worst hold-out drawdown from 34.6\% to 22.2\% and leaves the Sharpe ratio roughly where it was. The exit costs about 0.07 of in-sample Sharpe, which is the price of knowing in advance where every trade ends. I also tried a $3\sigma$ exit; it fired only 0.7 times a year and changed nothing, which is why the rule uses $2\sigma$. None of this turns a strategy with no edge into one with an edge, and I don't claim it does.
+
+\section{The cost that matters most: financing}
+\label{sec:fin}
+
+On a CFD or rolling spot account, the broker charges a financing markup on the gross notional held overnight, on top of the interest-rate differential. This book carries about 2.25 times its capital in gross notional in both periods, so the markup adds up quickly.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+Financing markup (\% a year on gross notional) & 0 & 0.5 & 1.0 & 2.0 \\
+\midrule
+Net Sharpe, 1976--2012 & 0.95 & 0.85 & 0.75 & 0.55 \\
+Net Sharpe, 2013--2026 & $-0.03$ & $-0.14$ & $-0.24$ & $-0.46$ \\
+\bottomrule
+\end{tabular}
+\caption{Spot P\&L after spreads, minus a flat markup on gross notional. The interest-rate differential itself is still excluded (Section~\ref{sec:limits}).}
+\end{table}
+
+A 1\% markup costs about 2.2\% of capital a year, nearly four times what spreads cost this book (0.6\%). For a trend book run through CFDs, negotiating financing matters more than tightening spreads. Where the desk can, it should hold these positions as forwards or futures instead.
+
+\section{Same rules, different market: Brent crude}
+\label{sec:brent}
+
+To check that this is not just an FX quirk, I ran the frozen spec without changes on daily Brent spot prices (EIA, 1987--December 2026), with a 3\,bp one-way cost. The spec was written without looking at any commodity data, so this is an out-of-sample test across markets. I also tried Henry Hub natural gas, but its spot series has 58 days with moves above 25\%, mostly cold-weather squeezes that no futures position would have captured. Spot gas is not a usable proxy for anything tradeable, so I left it out.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+ & 1988--2026 & 1988--2012 & 2013--2026 \\
+\midrule
+Brent trend: net Sharpe & 0.13 & 0.05 & 0.25 \\
+Brent trend: max drawdown & $-36.1\%$ & $-35.9\%$ & $-30.4\%$ \\
+Curvature $\beta_2$ on Brent's quarterly move ($t$) & 0.066 (3.5) & 0.091 (3.9) & 0.062 (2.0) \\
+Monthly correlation with the FX book & 0.12 & 0.08 & 0.19 \\
+50/50 FX + Brent book: net Sharpe & 0.22 & 0.26 & 0.15 \\
+FX book alone, same window & 0.28 & 0.46 & $-0.03$ \\
+\bottomrule
+\end{tabular}
+\caption{Same signal, sizing, execution delay and costs as the FX book. $\beta_2$ is smaller than for FX because Brent's quarterly moves are about seven times larger; the sign and significance are what matter.}
+\label{tab:brent}
+\end{table}
+
+Three things carry over. Trend in Brent earns little on its own. Its payoff is convex in Brent's own move, significantly so in each period. And it is almost uncorrelated with the FX book. Since 2013, combining the two books lifts the Sharpe from $-0.03$ to 0.15. That is a modest number, and it rests on one market. Still, it is the real argument for running trend across forex, commodities and indices rather than inside one asset class: each book buys convexity on a different underlying, and those convexities do not pay in the same quarters. Brent spot also leaves out the futures roll yield, which a live book would earn or pay.
+
+\section{What did not work}
+\label{sec:fail}
+
+\begin{itemize}
+\item \textbf{Short-term cross-sectional reversal.} My first idea was that G10 currencies overshoot over a few days and dealers get paid to absorb the flow. On 2000--2012 a volatility-normalised 3--10 day reversal had a gross Sharpe of 0.35, which fell to 0.16 at 0.5\,bp one-way costs and to $-0.04$ at 1\,bp. It turns its book over about 400 times a year. Smoothing the signal halved turnover, but the gross Sharpe fell to 0.24 and the net was still only 0.06 at 1\,bp. I dropped it before touching the hold-out.
+\item \textbf{Cross-sectional momentum and long-horizon reversal} (ranking currencies against each other at 1--60 months) worked over 1976--2012 as a whole but were negative over 1999--2012 on their own. I did not use them.
+\item \textbf{A time-based stop.} Flattening a currency for 10 days after a 2$\sigma$ adverse 10-day move left the in-sample Sharpe at 0.95 and trimmed the drawdown only from $-26.9\%$ to $-24.9\%$. I replaced it with the trailing exit in Section~\ref{sec:risk}, which is fixed when the trade opens and so is easier to audit.
+\item \textbf{Filtering out choppy regimes} (Section~\ref{sec:regime}) lowered the Sharpe ratio in both periods.
+\item \textbf{Rebalancing frequency.} Daily rebalancing more than doubled turnover (95$\times$ against 42$\times$ a year) for a lower net Sharpe (0.87 against 0.95). Monthly rebalancing let signals go stale (0.72).
+\end{itemize}
+
+\section{How I would use this, and what would prove me wrong}
+
+The tradeable conclusion is not ``run FX trend''. It is to treat FX trend as a source of dollar convexity and compare its cost with the alternatives. A desk running FX carry or short-horizon mean reversion is structurally short dollar volatility. Those books lose in the same quarters that pay this one. Two tests decide whether the hedge is worth its bleed:
+\begin{enumerate}
+\item \textbf{Against carry.} Rebuild the backtest on forward returns, so that carry is included, and combine it with a G10 carry book. The hypothesis is that the trend overlay reduces drawdowns in carry crashes (2008, 2022) by more than its 1.8\% a quarter costs. It is falsified if the combined book's Sharpe is not higher than carry alone over 2013--2026.
+\item \textbf{Against options.} Compare the convexity the trend book buys at $\approx$1.8\% a quarter with the cost of rolling three-month ATM straddles on the same equal-weight basket (or DXY) at market implied volatility. If listed or OTC convexity is cheaper per unit of $\beta_2$, the trend book loses its reason to exist on this desk.
+\end{enumerate}
+
+\section{Limitations}
+\label{sec:limits}
+
+\begin{itemize}
+\item \textbf{No carry.} These are spot returns. A trend book tends to end up long high-yielders, so carry would have helped in many periods and hurt in others. Together with the financing markup in Section~\ref{sec:fin}, this is the most important missing piece, and the next thing I would add.
+\item \textbf{Fix prices.} H.10 is an indicative noon snapshot. I traded one fix later to be conservative; the results barely change with one day more or less (Section~\ref{sec:robust}).
+\item \textbf{Survivorship.} The universe is the nine currencies that are G10 today. The strongest stretch, 1976--89, came from a very different market, with wider rate gaps, more capital controls and far fewer systematic traders. It should not be expected to return.
+\item \textbf{Equity comparison:} the S\&P 500 series I used is a monthly average price, which smooths monthly returns; the tail comparison in Section~\ref{sec:straddle} is indicative only.
+\end{itemize}
+
+\section{Robustness}
+\label{sec:robust}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lcc}
+\toprule
+Variant (net Sharpe) & 1976--2012 & 2013--2026 \\
+\midrule
+Base (ensemble, weekly, 1-day delay) & 0.95 & $-0.03$ \\
+Costs $\times 2$ & 0.91 & $-0.09$ \\
+Costs $\times 3$ & 0.86 & $-0.15$ \\
+2-day delay & 0.92 & $-0.02$ \\
+Single lookback 21 / 63 / 126 / 252 days & 0.81 / 0.78 / 0.76 / 0.76 & $-0.27$ / $-0.25$ / $-0.09$ / $+0.06$ \\
+Monthly rebalance & 0.72 & $-0.18$ \\
+\bottomrule
+\end{tabular}
+\caption{Every variant tells the same story: strong in-sample, zero or negative on the hold-out.}
+\end{table}
+
+\vspace{-0.3em}
+\textbf{Reproducibility.} The whole study is about 270 lines of Python (pandas, NumPy, SciPy) on public data: FRED H.10 via the \texttt{datasets/exchange-rates} mirror, CBOE VIX and EIA Brent. The frozen specification and the code are available on request.
+
+\end{document}
