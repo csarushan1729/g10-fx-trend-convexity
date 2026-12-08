@@ -1,0 +1,15 @@
+import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from engine import *
+px,r,vix=prep('2012-12-31')
+IS=slice('1976-01-01','2012-12-31')
+def show(name,o):
+    s=stats(o['net'].loc[IS]); g=stats(o['gross'].loc[IS])
+    print(f"{name:34s} grossSR {g['sharpe']:.2f} netSR {s['sharpe']:.2f} t {s['t']:.2f} ret {s['ann_ret']*100:.2f} vol {s['ann_vol']*100:.2f} DD {s['max_dd']*100:.1f} skew {s['skew_m']:.2f} TO {o['turnover'].loc[IS].mean()*252:.1f}x")
+show('base ensemble weekly',build(px,r))
+for h in [(21,),(63,),(126,),(252,)]: show(f'single h={h[0]}',build(px,r,horizons=h))
+show('daily rebalance',build(px,r,rebalance='B'))
+show('monthly rebalance',build(px,r,rebalance='ME'))
+show('cost x2',build(px,r,cost_mult=2))
+show('exec lag 1 (optimistic)',build(px,r,exec_lag=1))
+show('exec lag 3',build(px,r,exec_lag=3))

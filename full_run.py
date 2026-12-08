@@ -1,4 +1,5 @@
 from engine import *
+from data import RESULTS
 import json, numpy.linalg as la
 from scipy.stats import norm, skew, kurtosis
 px,r,vix=prep('2026-12-31')
@@ -49,13 +50,12 @@ def dsr(ser,N,var_sr):
     z=(sr-emax)*np.sqrt(T-1)/np.sqrt(1-g3*sr+(g4-1)/4*sr**2); return float(norm.cdf(z)), float(emax*np.sqrt(252))
 R['dsr_IS']=dsr(n.loc[IS],25,(0.5/np.sqrt(252))**2)
 # correlations
-sp=pd.read_csv('/home/claude/data/sp.csv',parse_dates=['Date']).set_index('Date')['SP500'] if False else None
 mret=(1+n).resample('ME').prod()-1; dret=(1+r.mean(axis=1)).resample('ME').prod()-1
 R['corr_dollar_OOS']=float(pd.concat([mret,dret],axis=1).loc[OOS].corr().iloc[0,1])
 # episodes
 for nm,a,b in [('GFC','2008-07-01','2009-03-31'),('CHF floor removal','2015-01-14','2015-01-16'),('Covid','2020-02-20','2020-04-30'),('2022 dollar surge','2022-01-01','2022-10-31'),('Brexit vote','2016-06-23','2016-06-27')]:
     R.setdefault('episodes',{})[nm]=float((1+n.loc[a:b]).prod()-1)
-json.dump(R,open('results.json','w'),indent=1)
-n.to_frame('net').assign(gross=o['gross'],net_gov=ng).to_csv('daily_pnl.csv')
-o['Wx'].to_csv('positions.csv')
-print(json.dumps(R,indent=1))
+json.dump(R,open(RESULTS/'results.json','w'),indent=1)
+n.to_frame('net').assign(gross=o['gross'],net_gov=ng).to_csv(RESULTS/'daily_pnl.csv')
+o['Wx'].to_csv(RESULTS/'positions.csv')
+print(json.dumps({k:R[k] for k in ["net","smile","oos_sr_ci"]},indent=1))

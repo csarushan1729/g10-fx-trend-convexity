@@ -1,4 +1,5 @@
 from engine import *
+from data import RESULTS
 import json
 px,r,vix=prep('2026-12-31'); o=build(px,r)
 W,Wx,vol=o['W'],o['Wx'],o['vol']
@@ -65,4 +66,5 @@ for nm,mk in [('stand_aside_choppy',(~choppy).astype(float)),('half_in_volatile'
 gross_not=Wx.abs().sum(axis=1); R['avg_gross_notional']={'IS':float(gross_not.loc[IS].mean()),'OOS':float(gross_not.loc[OOS].mean())}
 for fee in [0.005,0.01,0.02]:
     R[f'fin_{fee}']=summ(o['net']-gross_not*fee/252)
-json.dump(R,open('overlays.json','w'),indent=1,default=str); print(json.dumps(R,indent=1,default=str))
+json.dump(R,open(RESULTS/'overlays.json','w'),indent=1,default=str)
+print('overlays done')
